@@ -32,9 +32,16 @@ skipped.
 
 https://github.com/batmanut801-sketch/ipv6blocker/releases/latest/download/IPv6Blocker.dylib
 
-The release tag is `dylib-<run number>` (for example `dylib-2`). Each release
-has the asset `IPv6Blocker.dylib`. The release notes list the git commit and
-the SHA256 hash of the dylib. To check a download on a Mac:
+The release tag is `dylib-<run number>` (for example `dylib-3`) and the release
+title is `IPv6Blocker <tag>`. Each release has the asset `IPv6Blocker.dylib`.
+The release notes list the git commit and the SHA256 hash of the dylib.
+
+The current dylib is 67,464 bytes, SHA256:
+`464692c808b1dbf5b28b9fe912369fd8e8c1eb3d6f350b44e904058d469ab375`.
+Releases `dylib-2` and `dylib-3` have this same hash because the source code did
+not change. The release notes of each release list the hash for that release.
+
+To check a download on a Mac:
 
 ```sh
 shasum -a 256 IPv6Blocker.dylib
@@ -65,7 +72,7 @@ release is made.
 
 After the test, the workflow uploads the dylib as the artifact
 `IPv6Blocker-dylib` and publishes the release `dylib-<run number>` with the
-asset `IPv6Blocker.dylib`. The title is `IPv6Blocker <tag> (dylib)`.
+asset `IPv6Blocker.dylib`. The title is `IPv6Blocker <tag>`.
 
 ## How to inject it
 

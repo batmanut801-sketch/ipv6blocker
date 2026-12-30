@@ -66,10 +66,10 @@ jobs:
           NOTES="$(printf 'Unsigned arm64 iOS dylib for IPv6Blocker. Blocks IPv6 so injected apps use IPv4 only.\n\nCommit: %s\nSHA256: %s\nBuilt in run %s. The blocking behavior test passed on the macOS host build.' "$GITHUB_SHA" "$SHA" "$GITHUB_RUN_NUMBER")"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" build/IPv6Blocker.dylib --clobber
-            gh release edit "$TAG" --title "IPv6Blocker ${TAG} (dylib)" --notes "$NOTES" --latest
+            gh release edit "$TAG" --title "IPv6Blocker ${TAG}" --notes "$NOTES" --latest
           else
             gh release create "$TAG" build/IPv6Blocker.dylib \
-              --title "IPv6Blocker ${TAG} (dylib)" \
+              --title "IPv6Blocker ${TAG}" \
               --notes "$NOTES" \
               --latest
           fi
