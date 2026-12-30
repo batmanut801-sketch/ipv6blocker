@@ -1,0 +1,60 @@
+name: Build IPv6Blocker Dylib
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Compile Dylib for iOS (arm64)
+        run: |
+          set -euo pipefail
+          ls -l IPv6Blocker.m fishhook.c fishhook.h
+          mkdir -p build
+          xcrun -sdk iphoneos clang -arch arm64 \
+            -miphoneos-version-min=13.0 \
+            -dynamiclib \
+            -fobjc-arc \
+            -framework Foundation \
+            -install_name @executable_path/IPv6Blocker.dylib \
+            IPv6Blocker.m fishhook.c -o build/IPv6Blocker.dylib
+          file build/IPv6Blocker.dylib
+          lipo -info build/IPv6Blocker.dylib
+          otool -D build/IPv6Blocker.dylib
+          otool -L build/IPv6Blocker.dylib
+
+      - name: Upload Compiled Dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: IPv6Blocker-dylib
+          path: build/IPv6Blocker.dylib
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="dylib-${GITHUB_RUN_NUMBER}"
+          NOTES="Unsigned arm64 iOS dylib for IPv6Blocker. Blocks IPv6 so injected apps use IPv4 only. Built from run ${GITHUB_RUN_NUMBER}."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" build/IPv6Blocker.dylib --clobber
+            gh release edit "$TAG" --title "IPv6Blocker ${TAG}" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" build/IPv6Blocker.dylib \
+              --title "IPv6Blocker ${TAG}" \
+              --notes "$NOTES" \
+              --latest
+          fi
