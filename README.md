@@ -9,8 +9,9 @@ The phone's own network settings are not changed.
 ## What it does
 
 It uses fishhook (vendored in `fishhook.c` / `fishhook.h`, BSD-2-Clause, see
-`LICENSE.fishhook`) to rebind libSystem symbols in the main binary and in every
-loaded image (the main binary, Foundation, CFNetwork and so on):
+`LICENSE.fishhook`) to rebind libSystem symbols in the main binary, in every
+loaded image, and in images loaded later (main binary, Foundation, CFNetwork
+and so on):
 
 - `socket(AF_INET6, ...)` returns `-1` with `errno = EAFNOSUPPORT`.
 - `connect()` and `sendto()` to an `AF_INET6` address return `-1` with
@@ -31,8 +32,13 @@ skipped.
 
 https://github.com/batmanut801-sketch/ipv6blocker/releases/latest/download/IPv6Blocker.dylib
 
-The release tag is `dylib-<run number>` (for example `dylib-1`). Each release
-has the asset `IPv6Blocker.dylib`.
+The release tag is `dylib-<run number>` (for example `dylib-2`). Each release
+has the asset `IPv6Blocker.dylib`. The release notes list the git commit and
+the SHA256 hash of the dylib. To check a download on a Mac:
+
+```sh
+shasum -a 256 IPv6Blocker.dylib
+```
 
 ## How it was built
 
@@ -49,9 +55,17 @@ xcrun -sdk iphoneos clang -arch arm64 \
   IPv6Blocker.m fishhook.c -o build/IPv6Blocker.dylib
 ```
 
-The workflow checks the output with `file`, `lipo -info` and `otool`, uploads
-the dylib as the artifact `IPv6Blocker-dylib`, and publishes the release
-`dylib-<run number>` with the asset `IPv6Blocker.dylib`.
+The workflow first builds the iOS dylib and checks it with `file`, `lipo -info`,
+`otool` and `shasum -a 256`. Then it builds the same source for the macOS
+runner and runs `tests/block_test.c` against it. That test loads the dylib and
+checks that `socket(AF_INET6)` fails with `EAFNOSUPPORT`, `connect` and `sendto`
+to an IPv6 address fail with `ENETUNREACH`, `getaddrinfo` drops IPv6 results,
+and IPv4 sockets and lookups still work. If a check fails, the job stops and no
+release is made.
+
+After the test, the workflow uploads the dylib as the artifact
+`IPv6Blocker-dylib` and publishes the release `dylib-<run number>` with the
+asset `IPv6Blocker.dylib`. The title is `IPv6Blocker <tag> (dylib)`.
 
 ## How to inject it
 
@@ -79,8 +93,9 @@ The dylib is unsigned. Your signer signs it together with the app.
    You should see `[IPv6Blocker] loaded, rebind=0 ...`. If `rebind=0`, the
    symbols were rebound. If `rebind` is not 0, the install still works, but
    check that the app uses IPv4.
-3. Check that IPv6 is blocked. A quick check from code inside the app (for
-   example a small test hook or a debug menu):
+3. Check that IPv6 is blocked. In the app, use a function that needs IPv6
+   only, or a test view. A quick check from code inside the app (for example a
+   small test hook or a debug menu):
 
    ```c
    int s = socket(AF_INET6, SOCK_STREAM, 0);      // expect -1, errno EAFNOSUPPORT
@@ -90,17 +105,27 @@ The dylib is unsigned. Your signer signs it together with the app.
 
    A normal IPv4 request in the app, such as loading a web page, must still
    work.
-4. Check with an IPv4-only network: turn off Wi-Fi on the phone (use cellular
-   or an IPv4-only router), or use a network tool that shows the connection
-   type. The app's traffic must be IPv4. You can also watch the device log
-   for `[IPv6Blocker] blocked ...` lines.
+4. Check with an IPv4-only network test: turn off Wi-Fi on the phone (use
+   cellular or an IPv4-only router), or use a network tool that shows the
+   connection type. The app's traffic must be IPv4. You can also watch the
+   device log for `[IPv6Blocker] blocked ...` lines.
 
 If an app has no IPv4 address for a server (IPv6-only server), the app cannot
 connect to that server. That is expected.
 
-Note: code inside libSystem itself (for example some low-level resolver calls)
-cannot be rebound with fishhook. This dylib rebinds the app, Foundation,
-CFNetwork and other app-side images.
+## Limits
+
+- The dylib has only an arm64 slice. It has not been tested inside a signed
+  app on a real iPhone. The CI behavior test runs the same source as a macOS
+  dylib, so it checks the hook logic, not the iOS build or the phone.
+- Code inside libSystem itself (for example some low-level resolver calls)
+  cannot be rebound with fishhook. This dylib rebinds the app, Foundation,
+  CFNetwork and other app-side images.
+- An app that uses its own DNS (for example DNS-over-HTTPS) does not go through
+  `getaddrinfo`. Its IPv6 socket and connect calls are still blocked, but this
+  dylib does not change that app's DNS queries.
+- On an arm64e app, the dylib may not load or may not block. There is no arm64e
+  slice.
 
 ## License
 

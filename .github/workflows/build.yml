@@ -35,6 +35,20 @@ jobs:
           lipo -info build/IPv6Blocker.dylib
           otool -D build/IPv6Blocker.dylib
           otool -L build/IPv6Blocker.dylib
+          shasum -a 256 build/IPv6Blocker.dylib
+
+      - name: Test blocking behavior (macOS host build)
+        run: |
+          set -euo pipefail
+          mkdir -p build/test
+          # Same source, built for the runner. -no_fixup_chains keeps classic
+          # symbol binding, which is what fishhook reads.
+          xcrun clang -dynamiclib -fobjc-arc -Wl,-no_fixup_chains \
+            -framework Foundation \
+            IPv6Blocker.m fishhook.c -o build/test/IPv6Blocker-host.dylib
+          xcrun clang -Wl,-no_fixup_chains \
+            tests/block_test.c -o build/test/block_test
+          ./build/test/block_test build/test/IPv6Blocker-host.dylib
 
       - name: Upload Compiled Dylib
         uses: actions/upload-artifact@v4
@@ -48,13 +62,14 @@ jobs:
         run: |
           set -euo pipefail
           TAG="dylib-${GITHUB_RUN_NUMBER}"
-          NOTES="Unsigned arm64 iOS dylib for IPv6Blocker. Blocks IPv6 so injected apps use IPv4 only. Built from run ${GITHUB_RUN_NUMBER}."
+          SHA="$(shasum -a 256 build/IPv6Blocker.dylib | awk '{print $1}')"
+          NOTES="$(printf 'Unsigned arm64 iOS dylib for IPv6Blocker. Blocks IPv6 so injected apps use IPv4 only.\n\nCommit: %s\nSHA256: %s\nBuilt in run %s. The blocking behavior test passed on the macOS host build.' "$GITHUB_SHA" "$SHA" "$GITHUB_RUN_NUMBER")"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" build/IPv6Blocker.dylib --clobber
-            gh release edit "$TAG" --title "IPv6Blocker ${TAG}" --notes "$NOTES" --latest
+            gh release edit "$TAG" --title "IPv6Blocker ${TAG} (dylib)" --notes "$NOTES" --latest
           else
             gh release create "$TAG" build/IPv6Blocker.dylib \
-              --title "IPv6Blocker ${TAG}" \
+              --title "IPv6Blocker ${TAG} (dylib)" \
               --notes "$NOTES" \
               --latest
           fi
